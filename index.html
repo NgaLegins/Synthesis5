@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8">
+  <title>Hydra + Tone Stress System</title>
+  <style>
+    html, body {
+      margin: 0;
+      padding: 0;
+      overflow: hidden;
+      background: black;
+    }
+    canvas {
+      width: 100vw;
+      height: 100vh;
+      display: block;
+    }
+  </style>
+</head>
+<body>
+
+<canvas id="hydra-canvas"></canvas>
+
+<!-- LIBRERIE -->
+<script src="https://unpkg.com/hydra-synth"></script>
+<script src="https://unpkg.com/tone"></script>
+
+<script>
+(async () => {
+
+  // ======================
+  // HYDRA INIT
+  // ======================
+  const hydra = new Hydra({
+    canvas: document.getElementById("hydra-canvas"),
+    detectAudio: false
+  })
+
+  hydra.setResolution(window.innerWidth, window.innerHeight)
+
+  // ======================
+  // RESET TOTALE
+  // ======================
+  Tone.Transport.stop()
+  Tone.Transport.cancel()
+
+  // ======================
+  // VARIABILI DI STATO
+  // ======================
+  let stress = 0
+  let triggerVisivo = 0
+
+  // ======================
+  // AUDIO ENGINE
+  // ======================
+  const crusher = new Tone.BitCrusher(4).toDestination()
+  crusher.wet.value = 0
+
+  const dist = new Tone.Distortion(0.5).connect(crusher)
+  dist.wet.value = 0
+
+  const verb = new Tone.Reverb({ decay: 3, wet: 0.4 }).connect(dist)
+  const delay = new Tone.PingPongDelay("16n", 0.3).connect(verb)
+
+  const synth = new Tone.PolySynth(Tone.FMSynth, {
+    oscillator: { type: "sine" },
+    envelope: {
+      attack: 0.1,
+      decay: 0.2,
+      sustain: 0.2,
+      release: 1
+    }
+  }).connect(delay)
+
+  // ======================
+  // SEQUENZA
+  // ======================
+  const seq = new Tone.Sequence((time, note) => {
+    if (note) {
+      triggerVisivo = 1
+
+      const detuneAmount =
+        stress * 1000 * (Math.random() > 0.5 ? 1 : -1)
+
+      synth.set({ detune: detuneAmount })
+      synth.triggerAttackRelease(note, "16n", time)
+    }
+  }, [
+    "C5", "E6", "G4", null,
+    "B4", "C6", "B4", "G4",
+    "E4", null, "G3", "C4", "C2"
+  ], "16n").start(0)
+
+  Tone.Transport.bpm.value = 50
+
+  // ======================
+  // USER GESTURE REQUIRED
+  // ======================
+  document.body.addEventListener("click", async () => {
+    await Tone.start()
+    Tone.Transport.start()
+  }, { once: true })
+
+  // ======================
+  // UPDATE LOOP
+  // ======================
+  update = () => {
+    stress = (-Math.cos(time * 0.02) * 0.5) + 0.5
+
+    dist.wet.value = Math.pow(stress, 2)
+    crusher.wet.value = stress > 0.85 ? 1 : 0
+    Tone.Transport.bpm.value = 50 + (stress * 70)
+
+    const decayRate = 0.96 - (stress * 0.1)
+    triggerVisivo *= decayRate
+  }
+
+  // ======================
+  // HYDRA VISUAL
+  // ======================
+  noise(4)
+    .colorama(10)
+    .posterize(4)
+    .kaleid(5)
+    .mask(
+      shape(4, 10)
+        .modulateScale(noise(1, 1))
+    )
+    .mask(shape(300, 1, 2.125))
+    .modulateScale(
+      osc(6, 0.125, 0.3).kaleid(50)
+    )
+    .mult(
+      osc(20, 0.05, 2.4).kaleid(50),
+      0.25
+    )
+    .scale(1.75, 0.2, 0.2)
+    .modulate(noise(0.3))
+    .saturate(3)
+    .posterize(3, 0.4)
+    .scale(1.7)
+
+    // SGRETOLAMENTO
+    .modulate(
+      noise(10, 0.1),
+      () => stress * 0.5
+    )
+    .modulate(
+      osc(10, 0.1, 1.5),
+      () => stress * 0.8
+    )
+    .add(
+      osc(50, 0.2, 100)
+        .color(1, 0, 0)
+        .kaleid(10),
+      () => Math.pow(stress, 4) * 0.4
+    )
+    .pixelate(
+      () => 2000 / (1 + stress * 50),
+      () => 2000 / (1 + stress * 50)
+    )
+    .scale(() => 1 + (triggerVisivo * 0.15))
+    .out(o0)
+
+})()
+</script>
+
+</body>
+</html>
